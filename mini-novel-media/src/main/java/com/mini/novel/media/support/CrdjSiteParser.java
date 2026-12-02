@@ -45,8 +45,6 @@ public class CrdjSiteParser {
 
     private static final Pattern SERIES_PATH = Pattern.compile(
             "^/(duanju|manju|zhenrenju|shipin)/(\\d+)(?:-([^/]+))?(?:/(\\d+))?/?$");
-    private static final Pattern LIST_PATH = Pattern.compile(
-            "^/(?:(duanju|manju|zhenrenju|shipin)/?)?(?:page/\\d+/?)?$");
     private static final Pattern CRDJ_HOST = Pattern.compile("(^|\\.)91crdjai\\.com$", Pattern.CASE_INSENSITIVE);
 
     private static final int MAX_LIST_CARDS = 120;
@@ -61,7 +59,7 @@ public class CrdjSiteParser {
         this.fetcher = fetcher;
     }
 
-    /** 是否本适配器能处理的地址（首页/列表页需 91 域名；详情/播放页按路径识别，兼容镜像站）。 */
+    /** 是否本适配器能处理的地址（91 域名下任意页面按列表页尝试；详情/播放页按路径识别，兼容镜像站）。 */
     public boolean supports(URI uri) {
         if (uri == null) {
             return false;
@@ -73,10 +71,10 @@ public class CrdjSiteParser {
         if (SERIES_PATH.matcher(path).matches()) {
             return true;
         }
-        return isCrdjHost(uri.getHost()) && LIST_PATH.matcher(path).matches();
+        return isCrdjHost(uri.getHost());
     }
 
-    /** 解析入口：列表页返回短剧卡片；详情/播放页返回整部剧的视频列表。 */
+    /** 解析入口：列表/排行榜/标签/搜索页返回短剧卡片；详情/播放页返回整部剧的视频列表。 */
     public MediaParseResult parse(String url) throws IOException {
         URI uri = URI.create(url.trim());
         String path = uri.getPath();
@@ -92,7 +90,7 @@ public class CrdjSiteParser {
                     series.group(4) == null ? null : Integer.valueOf(series.group(4)));
             return parseSeries(uri, info);
         }
-        if (isCrdjHost(uri.getHost()) && LIST_PATH.matcher(path).matches()) {
+        if (isCrdjHost(uri.getHost())) {
             return parseList(uri);
         }
         throw new IOException("不是可识别的 91crdjai 地址");
@@ -115,15 +113,11 @@ public class CrdjSiteParser {
             throw new IOException("打开站点首页失败：" + messageOf(e));
         }
 
-        Set<String> seen = new LinkedHashSet<>();
-        List<MediaParseResult.Item> items = new ArrayList<>();
+        Map<String, Card> cards = new LinkedHashMap<>();
         int skippedSingleVideo = 0;
-        // 站点的推荐位/悬浮按钮也会链到 /duanju/...，优先只取真正的剧集卡片
-        Elements anchors = doc.select("a.card, a[data-track-item-id], a[data-track-item-name]");
-        if (anchors.isEmpty()) {
-            anchors = doc.select("a[href]");
-        }
-        for (Element anchor : anchors) {
+        // 排行榜/标签/日历等页面结构各异，统一扫描所有剧集链接，再按 id 合并标题与封面；
+        // 推荐位/悬浮按钮的「立即播放」等泛化标题会被 cardTitle 丢弃，不会覆盖真正的卡片标题。
+        for (Element anchor : doc.select("a[href]")) {
             String href = anchor.absUrl("href");
             if (!StringUtils.hasText(href)) {
                 continue;
@@ -143,14 +137,26 @@ public class CrdjSiteParser {
                 continue;
             }
             String key = info.section + ":" + info.id;
-            if (!seen.add(key)) {
-                continue;
-            }
+            Card card = cards.computeIfAbsent(key, ignored -> new Card(info));
             String title = cardTitle(anchor);
-            if (!StringUtils.hasText(title)) {
+            if (StringUtils.hasText(title)
+                    && (!StringUtils.hasText(card.title)
+                    || isGenericCardTitle(card.title)
+                    || title.length() > card.title.length())) {
+                card.title = title;
+            }
+            String cover = cardCover(anchor);
+            if (!StringUtils.hasText(card.cover) && StringUtils.hasText(cover)) {
+                card.cover = cover;
+            }
+        }
+
+        List<MediaParseResult.Item> items = new ArrayList<>();
+        for (Card card : cards.values()) {
+            if (!StringUtils.hasText(card.title)) {
                 continue;
             }
-            items.add(MediaParseResult.Item.series(title, cardCover(anchor), origin + info.detailPath()));
+            items.add(MediaParseResult.Item.series(card.title, card.cover, origin + card.info.detailPath()));
             if (items.size() >= MAX_LIST_CARDS) {
                 break;
             }
@@ -158,7 +164,7 @@ public class CrdjSiteParser {
 
         String pageTitle = meta == null || !StringUtils.hasText(meta.title()) ? SITE_NAME : meta.title();
         String note = items.isEmpty()
-                ? "页面没有识别到短剧卡片（可能被 Cloudflare 拦截、页面改版或该地址不是列表页）。"
+                ? "页面没有识别到短剧卡片（可能是排行榜/标签/搜索页结构不同，或被 Cloudflare 拦截）。"
                 : "识别到 " + items.size() + " 部短剧。点击「查看剧集」选择具体视频后转化。";
         if (skippedSingleVideo > 0) {
             note += "已忽略 " + skippedSingleVideo + " 个单视频(/shipin)条目（暂不支持）。";
@@ -199,6 +205,9 @@ public class CrdjSiteParser {
 
     private String cardCover(Element anchor) {
         Element img = anchor.selectFirst("img");
+        if (img == null && anchor.parent() != null) {
+            img = anchor.parent().selectFirst("img");
+        }
         if (img != null) {
             String cover = firstNonBlank(
                     img.absUrl("data-src"),
@@ -507,6 +516,17 @@ public class CrdjSiteParser {
 
         String playPath(int ep) {
             return detailPath() + ep + "/";
+        }
+    }
+
+    /** 列表卡片合并中间态：同一个剧可能被多个入口链接引用，保留最好的标题与封面。 */
+    private static final class Card {
+        private final PathInfo info;
+        private String title = "";
+        private String cover = "";
+
+        private Card(PathInfo info) {
+            this.info = info;
         }
     }
 

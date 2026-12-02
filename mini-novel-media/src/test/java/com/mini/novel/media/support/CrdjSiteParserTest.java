@@ -43,6 +43,8 @@ class CrdjSiteParserTest {
         assertTrue(parser.supports(URI.create("https://91crdjai.com/duanju/page/2/")));
         assertTrue(parser.supports(URI.create("https://91crdjai.com/page/2/")));
         assertTrue(parser.supports(URI.create("https://91crdjai.com/manju/page/3/")));
+        assertTrue(parser.supports(URI.create("https://91crdjai.com/paihang/")));
+        assertTrue(parser.supports(URI.create("https://91crdjai.com/biaoqian/")));
         assertTrue(parser.supports(URI.create("https://91crdjai.com/duanju/8378-mamademimi1/1/")));
         assertTrue(parser.supports(URI.create("https://mirror.example.com/manju/99-test/")));
         assertFalse(parser.supports(URI.create("https://example.com/about")));
@@ -102,6 +104,33 @@ class CrdjSiteParserTest {
         assertEquals(1, result.items().size());
         assertEquals("第二页短剧", result.items().get(0).title());
         assertEquals("https://91crdjai.com/duanju/2222-page-two/", result.items().get(0).pageUrl());
+    }
+
+    @Test
+    void parsesRankingPageWithoutCardClass() throws Exception {
+        String html = """
+                <html><head><title>热播榜</title></head><body>
+                  <a class="sh-btn" href="/duanju/111-rank-a/1/">▶ 立即</a>
+                  <div class="rank-row">
+                    <a href="/duanju/111-rank-a/" title="榜单剧A"><img data-src="/covers/111.jpg"></a>
+                  </div>
+                  <div class="rank-row">
+                    <a href="/manju/222-rank-b/"><img src="/covers/222.jpg"><h3>榜单剧B</h3></a>
+                  </div>
+                </body></html>
+                """;
+        when(fetcher.fetchPage(eq("https://91crdjai.com/paihang/"), anyMap()))
+                .thenReturn(new RemoteMediaFetcher.Page(
+                        "https://91crdjai.com/paihang/", html, "text/html"));
+
+        MediaParseResult result = parser.parse("https://91crdjai.com/paihang/");
+
+        assertEquals(MediaParseResult.KIND_SERIES, result.kind());
+        assertEquals(2, result.items().size());
+        assertEquals("榜单剧A", result.items().get(0).title());
+        assertEquals("https://91crdjai.com/covers/111.jpg", result.items().get(0).cover());
+        assertEquals("https://91crdjai.com/duanju/111-rank-a/", result.items().get(0).pageUrl());
+        assertEquals("榜单剧B", result.items().get(1).title());
     }
 
     @Test
