@@ -5,6 +5,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.TimeUnit;
 
 /**
@@ -111,6 +112,73 @@ public class VideoProcessor {
             throw new IOException("转码失败：输出文件为空");
         }
         return output;
+    }
+
+    /**
+     * 下载 HLS（m3u8）并原样转封装为 mp4（`-c copy`，不重编码）。
+     *
+     * <p>站点分片多为 MPEG-TS + AES-128，ffmpeg 自己处理解密与拼接；这里只负责带
+     * Referer / CDN 鉴权头请求播放列表，并把 TS 转封装成可被 ffprobe/转码管线读取的 mp4。
+     * 个别源没有 ADTS 音频时 `aac_adtstoasc` 会失败，自动去掉该参数重试一次。
+     *
+     * @param headers 需要透传给 ffmpeg 的请求头（Referer、User-Agent、x-cdn-auth 等）
+     * @param output  输出 mp4（扩展名必须是 .mp4）
+     */
+    public Path downloadHls(String url, Map<String, String> headers, Path output) throws IOException {
+        Files.createDirectories(output.getParent());
+        try {
+            run(hlsCommand(url, headers, output, true));
+        } catch (IOException first) {
+            Files.deleteIfExists(output);
+            try {
+                run(hlsCommand(url, headers, output, false));
+            } catch (IOException second) {
+                second.addSuppressed(first);
+                throw second;
+            }
+        }
+        if (!Files.exists(output) || Files.size(output) == 0) {
+            throw new IOException("下载 HLS 失败：输出文件为空");
+        }
+        return output;
+    }
+
+    private List<String> hlsCommand(String url, Map<String, String> headers, Path output, boolean withAdtsBsf) {
+        List<String> cmd = new ArrayList<>(List.of(
+                ffmpegBin, "-y", "-nostdin", "-loglevel", "error"));
+        Map<String, String> safeHeaders = headers == null ? Map.of() : headers;
+        String userAgent = safeHeaders.entrySet().stream()
+                .filter(e -> "user-agent".equalsIgnoreCase(e.getKey()) && e.getValue() != null)
+                .map(Map.Entry::getValue)
+                .findFirst()
+                .orElse("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+                        + "(KHTML, like Gecko) Chrome/124.0 Safari/537.36");
+        cmd.add("-user_agent");
+        cmd.add(userAgent);
+        StringBuilder headerBlock = new StringBuilder();
+        for (Map.Entry<String, String> entry : safeHeaders.entrySet()) {
+            if (entry.getKey() == null || entry.getValue() == null
+                    || "user-agent".equalsIgnoreCase(entry.getKey())) {
+                continue;
+            }
+            headerBlock.append(entry.getKey()).append(": ").append(entry.getValue()).append("\r\n");
+        }
+        if (!headerBlock.isEmpty()) {
+            cmd.add("-headers");
+            cmd.add(headerBlock.toString());
+        }
+        cmd.addAll(List.of(
+                "-rw_timeout", "60000000", // 60s 无数据即失败，避免 ffmpeg 卡死
+                "-reconnect", "1",
+                "-reconnect_streamed", "1",
+                "-reconnect_delay_max", "5",
+                "-i", url,
+                "-c", "copy"));
+        if (withAdtsBsf) {
+            cmd.addAll(List.of("-bsf:a", "aac_adtstoasc"));
+        }
+        cmd.addAll(List.of("-movflags", "+faststart", "-f", "mp4", output.toString()));
+        return cmd;
     }
 
     /**

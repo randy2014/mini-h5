@@ -17,7 +17,7 @@ mini-novel-application   Spring Boot application entrypoint
 mini-novel-api           H5/public API layer
 mini-novel-admin         Admin API layer
 mini-novel-book          Novel, category, chapter domain
-mini-novel-media         Media pool: assets, image compression, video transcoding, authorized streaming
+mini-novel-media         Media pool: assets, image compression, video transcoding, authorized streaming, media collection
 mini-novel-user          Login, bookshelf, reading history
 mini-novel-vip           VIP plan/order, invitation codes, subscribe channels, user coins
 mini-novel-crawler       Shared crawler domain/entities/services
@@ -129,6 +129,7 @@ Admin UI has:
 - Subscribe channel management.
 - Coin management (manual recharge and ledger).
 - Media pool (drafts / published, editor, publish dialog, playback preview).
+- Media collection (URL parse → video list → multi-select → one media pool draft; stateless, no new tables).
 - Ticket management.
 
 ## Current Crawler Direction
@@ -176,4 +177,6 @@ Current policy:
   [`docs/incident-log-202609.md`](docs/incident-log-202609.md).
 - 2026-09 subscribe channel (M1) and media pool shipped; see [`TASKS.md`](TASKS.md) and
   [`docs/media-pool-design.md`](docs/media-pool-design.md).
+- 2026-11 media collection shipped (admin URL parse → video list → multi-select → media pool draft; no schema change);
+  see [`docs/media-collect-design.md`](docs/media-collect-design.md).
 

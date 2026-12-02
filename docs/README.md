@@ -19,6 +19,7 @@
 | 9 月事故根因 + 部署后核对清单 | [`incident-log-202609.md`](incident-log-202609.md) |
 | 订阅频道（付费阅读俱乐部）要做什么 | [`../TASKS.md`](../TASKS.md) |
 | 多媒体池子的需求与设计 | [`media-pool-requirements.md`](media-pool-requirements.md) · [`media-pool-design.md`](media-pool-design.md) |
+| 后台怎么输入网址解析视频列表、多选生成池子草稿 | [`media-collect-design.md`](media-collect-design.md) |
 | **H5 各状态下哪些功能可用/不可用、如何提示** | [`h5-permission-todo.md`](h5-permission-todo.md)（18 项待办）· [`h5-permission-matrix.md`](h5-permission-matrix.md)（叙述版）· [`h5-permission-matrix.xlsx`](h5-permission-matrix.xlsx)（可编辑矩阵） |
 | 早期主线的待办与路线（爬虫 + H5 体验） | [`../TODO.md`](../TODO.md) · [`../ROADMAP.md`](../ROADMAP.md) |
 | 授权源爬虫的作业规范与复盘（DSH 技能） | [`../.agents/skills/authorized-adult-content-crawler/SKILL.md`](../.agents/skills/authorized-adult-content-crawler/SKILL.md) |
@@ -44,6 +45,7 @@
 | `docs/media-pool-requirements.md` | 现役 | 多媒体池子需求说明书（已上线） |
 | `docs/domain-tls-setup-202609.md` | 现役 | **2026-09-15 域名入口与 HTTPS 配置记录**：访问地址、网关架构、变更清单、证书信息与续期步骤、验收结果、回滚与排查 |
 | `docs/media-pool-design.md` | 现役 | 多媒体池子技术设计 + 实施与验收记录 |
+| `docs/media-collect-design.md` | 现役 | 多媒体采集：网址解析 → 视频列表多选 → 一条多媒体池草稿；无库表变更；接口/站点适配/SSRF 与限额/验收 |
 | `docs/h5-permission-todo.md` | 现役 | **H5 权限待办（18 项，一页）** —— 从矩阵 48 项明细汇总而来，分 4 阶段；日常只看这一份 |
 | `docs/h5-permission-matrix.md` | 现役 | H5 全局权限：状态模型、功能×状态矩阵、提示规范、错误码映射、现状差距与后端契约诉求 |
 | `docs/h5-permission-matrix.xlsx` | 现役 | 上表的可编辑工作簿（11 表：首表「待办任务」18 项 + 「任务明细」48 项；冻结首行 + 自动筛选）；生成脚本 `gen_h5_permission_matrix.py` |
@@ -51,7 +53,7 @@
 
 ## 三、两条主线的口径
 
-- **产品主线（当前）**：`TASKS.md`（订阅频道 M1–M4）+ `docs/media-pool-*.md`（已上线）。
+- **产品主线（当前）**：`TASKS.md`（订阅频道 M1–M4）+ `docs/media-pool-*.md`（已上线）+ `docs/media-collect-design.md`（已实现）。
 - **工程主线（早期）**：`ROADMAP.md` / `TODO.md`（爬虫稳定性 + H5 阅读体验）。
   其中未完成项视为**技术债**，不再当作产品需求认领；已完成的不要重复开工。
 

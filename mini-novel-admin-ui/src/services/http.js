@@ -32,6 +32,12 @@ export const adminApi = createClient('/admin-api');
 export const crawlerApi = createClient('/crawler-api');
 
 /**
+ * 同步解析远端页面的专用客户端：短剧站点一次解析可能需要展开 100 集，
+ * 服务端抓取 + 解析耗时较长，全局 15s 会提前超时，这里放宽到 180s。
+ */
+export const adminLongApi = createClient('/admin-api', 180000);
+
+/**
  * 大文件上传专用客户端（关闭客户端超时 timeout: 0）。
  *
  * 全局 15s 超时对普通接口合适，但视频 ≤300MB，仅传输就可能远超 15s：
