@@ -138,7 +138,59 @@
       </template>
     </el-card>
 
-    <!-- 转化进度（内存 Job，只保留最近一个） -->
+    <!-- 正在转化中的任务列表：支持同时发起多个批次 -->
+    <el-card v-if="activeJobs.length" shadow="never" class="jobs-card">
+      <div class="jobs-head">
+        <div class="jobs-title">
+          <span class="section-title">正在转化（{{ activeJobs.length }}）</span>
+          <span class="jobs-hint">可同时发起多个批次，任务会排队/并行处理</span>
+        </div>
+        <el-button link type="primary" :loading="jobsLoading" @click="refreshJobs()">刷新</el-button>
+      </div>
+      <el-table :data="activeJobs" size="small" row-key="id" class="jobs-table">
+        <el-table-column label="草稿标题" min-width="170">
+          <template #default="{ row }">
+            <el-tooltip :content="row.title || '-'" placement="top" :show-after="300">
+              <span class="cell-ellipsis">{{ row.title || '-' }}</span>
+            </el-tooltip>
+          </template>
+        </el-table-column>
+        <el-table-column label="状态" width="92">
+          <template #default="{ row }">
+            <el-tag size="small" :type="jobStatusMeta(row.status).type">{{ jobStatusMeta(row.status).label }}</el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column label="进度" width="170">
+          <template #default="{ row }">
+            <el-progress :percentage="jobProgress(row).percent" :stroke-width="4" :show-text="false" />
+            <span class="jobs-progress">
+              {{ jobProgress(row).done }} / {{ jobProgress(row).total }}
+              <span v-if="jobProgress(row).failed"> · 失败 {{ jobProgress(row).failed }}</span>
+            </span>
+          </template>
+        </el-table-column>
+        <el-table-column label="当前" min-width="150">
+          <template #default="{ row }">
+            <el-tooltip v-if="row.current" :content="row.current" placement="top" :show-after="300">
+              <span class="cell-ellipsis">{{ row.current }}</span>
+            </el-tooltip>
+            <span v-else class="muted">等待下载</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="创建时间" width="140">
+          <template #default="{ row }">{{ fmtTime(row.createdAt) }}</template>
+        </el-table-column>
+        <el-table-column label="操作" width="92">
+          <template #default="{ row }">
+            <el-button link type="primary" :disabled="job?.id === row.id" @click="viewJob(row)">
+              {{ job?.id === row.id ? '查看中' : '查看' }}
+            </el-button>
+          </template>
+        </el-table-column>
+      </el-table>
+    </el-card>
+
+    <!-- 转化进度（内存 Job，当前查看的一个） -->
     <el-card v-if="job" shadow="never" class="job-card">
       <div class="job-head">
         <div class="job-title">
@@ -198,6 +250,7 @@ import {
   canSelectVideo,
   formatDuration,
   jobItemStatusMeta,
+  jobProgress,
   jobStatusMeta,
   selectableVideos
 } from '../utils/mediaCollect';
@@ -228,9 +281,16 @@ const job = ref(null);
 const jobClosing = ref(false);
 const jobPollPaused = ref(false);
 
+/** 正在转化中的任务列表（来自 GET /media/collect/jobs，内存任务） */
+const jobs = ref([]);
+const jobsLoading = ref(false);
+const activeJobs = computed(() => jobs.value.filter((item) => isActiveStatus(item?.status)));
+
 let jobTimer = null;
 let jobPollBusy = false;
 let jobPollFailures = 0;
+let jobsTimer = null;
+let jobsBusy = false;
 let destroyed = false;
 
 const resultItems = computed(() => (Array.isArray(result.value?.items) ? result.value.items : []));
@@ -439,12 +499,59 @@ async function convertSelected() {
     jobPollFailures = 0;
     localStorage.setItem(JOB_STORAGE_KEY, created.id);
     ElMessage.success('已开始下载并转码，可在下方查看进度');
+    await refreshJobs({ silent: true });
     syncJobPolling();
   } catch (error) {
     ElMessage.error(error?.message || '提交转化失败');
   } finally {
     converting.value = false;
   }
+}
+
+function fmtTime(value) {
+  if (!value) return '-';
+  return String(value).replace('T', ' ').slice(0, 16);
+}
+
+function stopJobsPolling() {
+  if (jobsTimer) {
+    clearInterval(jobsTimer);
+    jobsTimer = null;
+  }
+}
+
+function syncJobsPolling() {
+  if (destroyed || document.hidden || !activeJobs.value.length) {
+    stopJobsPolling();
+    return;
+  }
+  if (!jobsTimer) jobsTimer = setInterval(() => refreshJobs({ silent: true }), 3000);
+}
+
+/** 刷新正在转化中的任务列表（GET /media/collect/jobs，最多 20 条）。 */
+async function refreshJobs({ silent = false } = {}) {
+  if (jobsBusy) return;
+  jobsBusy = true;
+  if (!silent) jobsLoading.value = true;
+  try {
+    const list = await adminApi.get('/media/collect/jobs', { params: { limit: 20 } });
+    jobs.value = Array.isArray(list) ? list : [];
+  } catch {
+    // adminApi 已统一提示；保留上一次列表，下一轮继续刷新
+  } finally {
+    jobsBusy = false;
+    jobsLoading.value = false;
+    syncJobsPolling();
+  }
+}
+
+function viewJob(row) {
+  if (!row?.id || job.value?.id === row.id) return;
+  job.value = row;
+  jobPollPaused.value = false;
+  jobPollFailures = 0;
+  localStorage.setItem(JOB_STORAGE_KEY, row.id);
+  syncJobPolling();
 }
 
 function stopJobPolling() {
@@ -495,6 +602,8 @@ async function closeJob() {
     jobClosing.value = false;
   }
   clearJobState();
+  jobs.value = jobs.value.filter((item) => item.id !== id);
+  syncJobsPolling();
 }
 
 function notifyJobFinished(next) {
@@ -525,7 +634,10 @@ async function pollJob() {
     const wasActive = jobActive.value;
     job.value = next;
     jobPollFailures = 0;
-    if (wasActive && !isActiveStatus(next?.status)) notifyJobFinished(next);
+    if (wasActive && !isActiveStatus(next?.status)) {
+      notifyJobFinished(next);
+      refreshJobs({ silent: true });
+    }
   } catch (error) {
     if (destroyed) return;
     if (isNotFoundError(error)) {
@@ -565,28 +677,32 @@ async function restoreJob() {
 function onVisibilityChange() {
   if (document.hidden) {
     stopJobPolling();
+    stopJobsPolling();
   } else {
     jobPollPaused.value = false;
     jobPollFailures = 0;
     syncJobPolling();
+    syncJobsPolling();
   }
 }
 
 onMounted(() => {
   document.addEventListener('visibilitychange', onVisibilityChange);
   restoreJob();
+  refreshJobs({ silent: true });
 });
 
 onUnmounted(() => {
   destroyed = true;
   document.removeEventListener('visibilitychange', onVisibilityChange);
   stopJobPolling();
+  stopJobsPolling();
 });
 </script>
 
 <style scoped>
 .media-collect { display: flex; flex-direction: column; gap: 16px; }
-.parse-card, .result-card, .job-card { border-radius: 10px; }
+.parse-card, .result-card, .jobs-card, .job-card { border-radius: 10px; }
 .parse-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .url-input { flex: 1; min-width: 360px; }
 .parse-hint { margin-top: 8px; color: var(--muted); font-size: 12px; }
@@ -630,6 +746,12 @@ onUnmounted(() => {
 .url-open { flex: 0 0 auto; color: var(--brand); font-size: 11px; text-decoration: none; }
 .url-open:hover { text-decoration: underline; }
 .muted { color: var(--muted); font-size: 12px; }
+
+.jobs-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
+.jobs-title { display: flex; align-items: baseline; gap: 10px; min-width: 0; }
+.jobs-hint { color: var(--muted); font-size: 12px; }
+.jobs-table { width: 100%; }
+.jobs-progress { display: block; margin-top: 4px; color: var(--muted); font-size: 11px; }
 
 .job-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
 .job-title { display: flex; align-items: center; gap: 8px; min-width: 0; }

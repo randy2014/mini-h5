@@ -7,6 +7,7 @@ import {
   formatDuration,
   isHttpUrl,
   jobItemStatusMeta,
+  jobProgress,
   jobStatusMeta,
   selectableVideos
 } from '../src/utils/mediaCollect.js'
@@ -227,4 +228,21 @@ test('buildConvertPayload：operatorId 缺省为 1，非法时报错', () => {
     assert.equal(result.error, '操作人无效，请重新登录')
     assert.equal(result.payload, null)
   }
+})
+
+test('jobProgress：按条目状态统计 READY + FAILED，不重复计失败', () => {
+  assert.deepEqual(jobProgress({
+    status: 'RUNNING',
+    total: 3,
+    failed: 1,
+    items: [{ status: 'READY' }, { status: 'FAILED' }, { status: 'PENDING' }]
+  }), { done: 2, total: 3, failed: 1, percent: 67 })
+})
+
+test('jobProgress：空任务 / 排队中 / 已完成的百分比兜底', () => {
+  assert.deepEqual(jobProgress({ status: 'SUCCESS', total: 0, items: [] }),
+    { done: 0, total: 0, failed: 0, percent: 100 })
+  assert.deepEqual(jobProgress({ status: 'PENDING', items: [{ status: 'PENDING' }] }),
+    { done: 0, total: 1, failed: 0, percent: 0 })
+  assert.deepEqual(jobProgress(null), { done: 0, total: 0, failed: 0, percent: 100 })
 })

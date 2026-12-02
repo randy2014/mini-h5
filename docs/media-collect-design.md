@@ -102,7 +102,7 @@
 ```text
 POST convert（title + 勾选视频）
   → 生成内存 Job（上限 100 条，按 videoUrl 去重）
-  → mediaCollectExecutor（core 1 / max 2 / queue 20）
+  → mediaCollectExecutor（core 2 / max 4 / queue 20；支持多个批次同时转化/排队）
       每条：下载 → 临时 mp4
         · HLS：ffmpeg -headers Referer/UA/CDN -i m3u8 -c copy -movflags +faststart
         · 直链：RemoteMediaFetcher 有界流 → 临时文件
@@ -124,7 +124,9 @@ POST convert（title + 勾选视频）
 - `VIDEOS`：视频表格（封面、集数、标题、时长、来源/视频地址、状态），多选（默认全选可下载项），
   填写草稿标题，「转化选中（N）」。
 - 转化任务面板：进度条、当前项、逐条状态/失败原因；完成后「已生成草稿 #id」跳多媒体池子。
-- 刷新页面：从 `localStorage` 记住的 jobId 恢复进度（任务仍在内存时）。
+- **正在转化列表**：页面显示所有 PENDING/RUNNING 任务（标题、状态、进度、当前项、创建时间），
+  可同时发起多个批次；点「查看」切换下方任务详情。列表每 3 秒自动刷新，任务完成后自动移出。
+- 刷新页面：从 `localStorage` 记住的 jobId 恢复当前查看的任务，同时重新拉取正在转化列表（任务仍在内存时）。
 
 ## 6. 安全与限制
 
@@ -145,4 +147,6 @@ POST convert（title + 勾选视频）
 3. 部分集取流/下载失败 → 任务 PARTIAL，成功视频仍生成草稿，失败原因可见。
 4. 直接粘贴 m3u8/mp4 直链 → 单条视频，可转化。
 5. 页面刷新后任务进度恢复；服务重启后任务不再展示，素材/草稿仍在。
-6. 后台 `npm test` / `npm run build` 与后端 `mvn -pl mini-novel-media -am test` 通过。
+6. **同时批量**：连续发起两个批次，`正在转化` 列表同时出现两条（RUNNING/排队），各自进度独立；
+   先完成的批次自动移出列表并生成自己的草稿。
+7. 后台 `npm test` / `npm run build` 与后端 `mvn -pl mini-novel-media -am test` 通过。

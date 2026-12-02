@@ -30,13 +30,14 @@ public class MediaExecutorConfig {
 
     /**
      * 多媒体采集「转化」线程池：下载 + 视频登记（视频转码仍在 mediaProcessExecutor）。
+     * 默认同时跑 2 个批次（core 2；队列满时可扩到 4），允许多个「批量转化」任务并行/排队。
      * 队列满时拒绝（AbortPolicy），由 MediaCollectServiceImpl 把内存任务标记失败，
      * 避免把下载任务回落到 HTTP 请求线程上长时间阻塞。
      */
     @Bean("mediaCollectExecutor")
     public Executor mediaCollectExecutor(
-            @Value("${app.media.collect-core-pool:1}") int core,
-            @Value("${app.media.collect-max-pool:2}") int max) {
+            @Value("${app.media.collect-core-pool:2}") int core,
+            @Value("${app.media.collect-max-pool:4}") int max) {
         ThreadPoolTaskExecutor executor = new ThreadPoolTaskExecutor();
         executor.setCorePoolSize(core);
         executor.setMaxPoolSize(max);

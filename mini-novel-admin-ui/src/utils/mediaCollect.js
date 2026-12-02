@@ -102,6 +102,27 @@ export function selectableVideos(items) {
   return items.filter(canSelectVideo);
 }
 
+/**
+ * 任务进度（列表与详情共用）：优先按条目状态统计 READY + FAILED，
+ * 避免后端 done 已包含失败时重复计数；total 取后端 total，缺失时用 items.length。
+ */
+export function jobProgress(job) {
+  const items = Array.isArray(job?.items) ? job.items : [];
+  const failed = items.filter(
+    (item) => String(item?.status || '').toUpperCase() === 'FAILED'
+  ).length;
+  const ready = items.filter(
+    (item) => String(item?.status || '').toUpperCase() === 'READY'
+  ).length;
+  const totalFromJob = Number(job?.total);
+  const total = Number.isFinite(totalFromJob) && totalFromJob > 0 ? totalFromJob : items.length;
+  const done = Math.min(total, ready + failed);
+  const status = String(job?.status || '').toUpperCase();
+  const active = status === 'PENDING' || status === 'RUNNING';
+  const percent = total > 0 ? Math.min(100, Math.round((done / total) * 100)) : (active ? 0 : 100);
+  return { done, total, failed, percent };
+}
+
 function toTrimmedTitle(value) {
   return String(value == null ? '' : value).trim();
 }
