@@ -40,6 +40,9 @@ class CrdjSiteParserTest {
         assertTrue(parser.supports(URI.create("https://91crdjai.com/")));
         assertTrue(parser.supports(URI.create("https://91crdjai.com")));
         assertTrue(parser.supports(URI.create("https://91crdjai.com/duanju/")));
+        assertTrue(parser.supports(URI.create("https://91crdjai.com/duanju/page/2/")));
+        assertTrue(parser.supports(URI.create("https://91crdjai.com/page/2/")));
+        assertTrue(parser.supports(URI.create("https://91crdjai.com/manju/page/3/")));
         assertTrue(parser.supports(URI.create("https://91crdjai.com/duanju/8378-mamademimi1/1/")));
         assertTrue(parser.supports(URI.create("https://mirror.example.com/manju/99-test/")));
         assertFalse(parser.supports(URI.create("https://example.com/about")));
@@ -78,6 +81,27 @@ class CrdjSiteParserTest {
         MediaParseResult.Item second = result.items().get(1);
         assertEquals("测试短剧", second.title());
         assertEquals("https://91crdjai.com/manju/99-test/", second.pageUrl());
+    }
+
+    @Test
+    void parsesPaginatedListPage() throws Exception {
+        String html = """
+                <html><head><title>短剧列表 第2页</title></head><body>
+                  <a class="card" href="/duanju/2222-page-two/" data-track-item-name="第二页短剧">
+                    <img data-src="/covers/2222.jpg" alt="第二页短剧">
+                  </a>
+                </body></html>
+                """;
+        when(fetcher.fetchPage(eq("https://91crdjai.com/duanju/page/2/"), anyMap()))
+                .thenReturn(new RemoteMediaFetcher.Page(
+                        "https://91crdjai.com/duanju/page/2/", html, "text/html"));
+
+        MediaParseResult result = parser.parse("https://91crdjai.com/duanju/page/2/");
+
+        assertEquals(MediaParseResult.KIND_SERIES, result.kind());
+        assertEquals(1, result.items().size());
+        assertEquals("第二页短剧", result.items().get(0).title());
+        assertEquals("https://91crdjai.com/duanju/2222-page-two/", result.items().get(0).pageUrl());
     }
 
     @Test

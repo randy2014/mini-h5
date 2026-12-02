@@ -41,7 +41,7 @@
 
 解析策略：
 
-1. 列表页（`/`、`/duanju/` 等）→ 提取短剧卡片（标题、封面、详情 URL），返回 `kind=SERIES`。
+1. 列表页（`/`、`/duanju/`、`/duanju/page/2/`、`/page/2/` 等）→ 提取短剧卡片（标题、封面、详情 URL），返回 `kind=SERIES`。
 2. 详情页/播放页 → 打开第 1 集播放页，解析 `playInitialData`，对每一集调用取流接口（并发 4），
    返回 `kind=VIDEOS` 的视频列表；单集取流失败只标记该条失败，不影响其它集。
 3. 页面改版 / 无 `playInitialData` → 兜底扫描页面里的 m3u8/mp4 直链。

@@ -46,7 +46,7 @@ public class CrdjSiteParser {
     private static final Pattern SERIES_PATH = Pattern.compile(
             "^/(duanju|manju|zhenrenju|shipin)/(\\d+)(?:-([^/]+))?(?:/(\\d+))?/?$");
     private static final Pattern LIST_PATH = Pattern.compile(
-            "^/(?:(duanju|manju|zhenrenju|shipin)/?)?$");
+            "^/(?:(duanju|manju|zhenrenju|shipin)/?)?(?:page/\\d+/?)?$");
     private static final Pattern CRDJ_HOST = Pattern.compile("(^|\\.)91crdjai\\.com$", Pattern.CASE_INSENSITIVE);
 
     private static final int MAX_LIST_CARDS = 120;
